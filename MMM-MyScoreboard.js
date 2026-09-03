@@ -1194,7 +1194,7 @@ Module.register('MMM-MyScoreboard', {
 
   socketNotificationReceived: function (notification, payload) {
     var self = this
-    if (notification === 'MMM-MYSCOREBOARD-SCORE-UPDATE' && payload.instanceId == this.identifier) {
+    if (notification === 'MMM-MYSCOREBOARD-SCORE-UPDATE' && payload.instanceId == this.instanceId) {
       // Log.debug(`[MMM-MyScoreboard] Updating ${payload.label} Scores`)
       this.loaded = true
       var newData = { scores: payload.scores, league: payload.index, sortIdx: payload.sortIdx }
@@ -1263,7 +1263,7 @@ Module.register('MMM-MyScoreboard', {
         }
       })
     }
-    else if (notification === 'MMM-MYSCOREBOARD-SCORE-UPDATE-YD' && payload.instanceId == this.identifier) {
+    else if (notification === 'MMM-MYSCOREBOARD-SCORE-UPDATE-YD' && payload.instanceId == this.instanceId) {
       // Log.info('[MMM-MyScoreboard] Updating Yesterday\'s Scores')
       this.loaded = true
       var newYdData = { scores: payload.scores, league: payload.index, sortIdx: payload.sortIdx }
@@ -1281,7 +1281,7 @@ Module.register('MMM-MyScoreboard', {
       }
       this.ydLoaded[payload.index] = { loaded: stopGrabbingYD, date: moment().add(this.config.debugHours, 'hours').add(this.config.debugMinutes, 'minutes').format('YYYY-MM-DD') }
     }
-    else if (notification === 'MMM-MYSCOREBOARD-UPCOMING-UPDATE' && payload.instanceId == this.identifier) {
+    else if (notification === 'MMM-MYSCOREBOARD-UPCOMING-UPDATE' && payload.instanceId == this.instanceId) {
       var followed = this.followedTeams[payload.label] || []
       var ordered = []
       for (var fi = 0; fi < followed.length; fi++) {
@@ -1314,7 +1314,7 @@ Module.register('MMM-MyScoreboard', {
         }
       }
     }
-    else if (notification === 'MMM-MYSCOREBOARD-LOCAL-LOGO-LIST' && payload.instanceId == this.identifier) {
+    else if (notification === 'MMM-MYSCOREBOARD-LOCAL-LOGO-LIST' && payload.instanceId == this.instanceId) {
       // Duplicate responses possible (startup request is retried until
       // answered) — only the first one may set up polling
       if (this.localLogoRetryTimer === null) {
@@ -1421,7 +1421,7 @@ Module.register('MMM-MyScoreboard', {
     this.upcomingRequestedTeams[label] = teamsSig
 
     this.sendSocketNotification('MMM-MYSCOREBOARD-GET-UPCOMING', {
-      instanceId: this.identifier,
+      instanceId: this.instanceId,
       label: label,
       league: sport.league,
       provider: provider,
@@ -1530,6 +1530,22 @@ Module.register('MMM-MyScoreboard', {
     Log.info('Starting module: ' + this.name)
 
     /*
+      Unique id for this module instance ON THIS PAGE LOAD (issue #233).
+
+      The node helper broadcasts its socket notifications to every
+      connected client, and this.identifier (module_N_MMM-MyScoreboard)
+      is derived from the module's position in the config, so it is
+      IDENTICAL on every connected browser. On a server instance with
+      more than one client (a kiosk display plus another open browser
+      tab, or a stale tab left open with an older config), one client's
+      responses are accepted by all of them — a stale client polling
+      without a teams filter overwrites every display with unfiltered
+      scores. Tagging requests with a per-page-load nonce means each
+      client only accepts responses to its own requests.
+    */
+    this.instanceId = this.identifier + '::' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
+
+    /*
       Deprecated option mapping: older configs used baseball-specific
       detail options. They keep working, but the unified showDetail /
       detailInterval / detailViewOverride options are the documented ones.
@@ -1603,9 +1619,9 @@ Module.register('MMM-MyScoreboard', {
       polling would ever start.
     */
 
-    this.sendSocketNotification('MMM-MYSCOREBOARD-GET-LOCAL-LOGOS', { instanceId: this.identifier })
+    this.sendSocketNotification('MMM-MYSCOREBOARD-GET-LOCAL-LOGOS', { instanceId: this.instanceId })
     this.localLogoRetryTimer = setInterval(function () {
-      self.sendSocketNotification('MMM-MYSCOREBOARD-GET-LOCAL-LOGOS', { instanceId: self.identifier })
+      self.sendSocketNotification('MMM-MYSCOREBOARD-GET-LOCAL-LOGOS', { instanceId: self.instanceId })
     }, 2000)
 
     // Schedule the first logo rotation
@@ -1689,7 +1705,7 @@ Module.register('MMM-MyScoreboard', {
         thisLabel = sport.league
       }
       var payload = {
-        instanceId: self.identifier,
+        instanceId: self.instanceId,
         index: index,
         league: sport.league,
         teams: self.makeTeamList(self, sport.league, sport.teams, sport.groups),
@@ -1720,7 +1736,7 @@ Module.register('MMM-MyScoreboard', {
       if (!leagues.includes(sport.league)) return
       var thisLabel = sport.label || sport.league
       var payload = {
-        instanceId: self.identifier,
+        instanceId: self.instanceId,
         index: index,
         league: sport.league,
         teams: self.makeTeamList(self, sport.league, sport.teams, sport.groups),
